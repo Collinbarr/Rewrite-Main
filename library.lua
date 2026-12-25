@@ -4179,7 +4179,8 @@ function windowClass:AddPresets(tab, presets, keep)
 	local list = group:AddList({
 		Name = 'Preset configs',
 		Options = names,
-		Rows = #names,
+		Rows = math.max(#names, 1),
+		Empty = 'No presets yet',
 		header = false,
 		Optional = true,
 		Save = false,
@@ -4210,7 +4211,7 @@ function windowClass:AddPresets(tab, presets, keep)
 		local preset = byName[list.Value]
 
 		if not preset then
-			self:Notify({ Title = 'Preset configs', Text = 'Pick a preset first' })
+			self:Notify({ Title = 'Preset configs', Text = #names > 0 and 'Pick a preset first' or 'No presets yet' })
 			return
 		end
 
