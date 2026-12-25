@@ -3707,6 +3707,20 @@ function library:LoadConfig(name)
 	return true
 end
 
+function library:ResetConfig()
+	self.Config = {}
+
+	for flag, control in self.Flags do
+		if not flag:find('^Scripts%.') then
+			control:SetValue(control.Default)
+		end
+	end
+
+	for _, window in self.Windows do
+		window:settleKeybinds()
+	end
+end
+
 local function getGamePath(name)
 	return `{(library.Game.Configs:gsub('/configs$', ''))}/{name}`
 end
@@ -3927,6 +3941,9 @@ function windowClass:addTags(tab)
 	return editor
 end
 
+local RESET_TEXT, CONFIRM_TEXT = 'Reset to default', 'Press reset again to confirm'
+local RESET_TIME = 4
+
 function windowClass:AddConfigs(tab)
 	local folder = library.Game.Configs
 	local pending, status, starting, tags
@@ -4035,7 +4052,39 @@ function windowClass:AddConfigs(tab)
 		drawStart()
 	end
 
-	manage:AddButtons({
+	local resetLabel, resetAt
+
+	local function cancelReset()
+		resetAt = nil
+		resetLabel.Text = RESET_TEXT
+
+		if status.Text == CONFIRM_TEXT then
+			status.Text = ''
+		end
+	end
+
+	local function resetConfig()
+		if resetAt then
+			cancelReset()
+			library:ResetConfig()
+			report('Everything is back to default')
+			return
+		end
+
+		local pressedAt = os.clock()
+
+		resetAt = pressedAt
+		resetLabel.Text = 'Press again to reset'
+		status.Text = CONFIRM_TEXT
+
+		task.delay(RESET_TIME, function()
+			if resetAt == pressedAt then
+				cancelReset()
+			end
+		end)
+	end
+
+	local labels = manage:AddButtons({
 		{ Name = 'Create', Callback = createConfig },
 		{
 			Name = 'Save',
@@ -4084,8 +4133,10 @@ function windowClass:AddConfigs(tab)
 				status.Text = openFolder(folder)
 			end,
 		},
+		{ Name = RESET_TEXT, Callback = resetConfig },
 	})
 
+	resetLabel = labels[RESET_TEXT]
 	starting = manage:AddLabel('')
 	status = manage:AddLabel('')
 	starting.TextColor3, status.TextColor3 = theme.TextDim, theme.TextDim
