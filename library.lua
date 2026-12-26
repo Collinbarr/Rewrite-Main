@@ -1300,7 +1300,13 @@ function windowClass:SetSize(size)
 	local x = math.clamp(size.X, MIN_SIZE.X, math.clamp(limit.X, MIN_SIZE.X, MAX_SIZE.X))
 	local y = math.clamp(size.Y, MIN_SIZE.Y, math.clamp(limit.Y, MIN_SIZE.Y, MAX_SIZE.Y))
 
-	self.Size = Vector2.new(math.round(x), math.round(y))
+	local wanted = Vector2.new(math.round(x), math.round(y))
+
+	if wanted == self.Size and wanted == self.wantedSize then
+		return
+	end
+
+	self.Size = wanted
 	self.wantedSize = self.Size
 	self.Frame.Size = UDim2.fromOffset(self.Size.X, self.Size.Y)
 end
@@ -1697,7 +1703,12 @@ function windowClass:updateCursor()
 	end
 
 	local cursor = CURSORS[name]
-	self.cursor.ImageRectOffset = Vector2.new(cursor.index * CURSOR_SIZE, 0)
+
+	if self.cursorName ~= name then
+		self.cursorName = name
+		self.cursor.ImageRectOffset = Vector2.new(cursor.index * CURSOR_SIZE, 0)
+	end
+
 	self.cursor.Position = UDim2.fromOffset(pointer.X - cursor.offset.X, pointer.Y - cursor.offset.Y)
 end
 
@@ -1871,7 +1882,11 @@ function windowClass:SelectTab(tab)
 	tab:playIcon()
 
 	if tab.OnSelected then
-		tab.OnSelected()
+		task.delay(previous and SLIDE.Time or 0, function()
+			if self.selectedTab == tab and self.Gui.Parent then
+				tab.OnSelected()
+			end
+		end)
 	end
 
 	if not previous then
@@ -2925,7 +2940,7 @@ function groupClass:AddKeybind(options)
 	local keybind
 
 	local function drawKey()
-		local isPlain = not modes or #modes == 1 or keybind.Mode == 'Toggle'
+		local isPlain = not modes or #modes == 1 or isToggle and keybind.Mode == 'Toggle'
 		keyLabel.Text = isPlain and `[{keybind.Value}]` or `{keybind.Mode:lower()} [{keybind.Value}]`
 		keyLabel.TextColor3 = theme.TextDim
 	end
@@ -2964,6 +2979,8 @@ function groupClass:AddKeybind(options)
 			elseif isToggle and keybind.Mode == 'Toggle' then
 				self:SetValue(not self.Value)
 				window:Notify({ Title = self.panel.Name, Text = self.Value and 'Turned on' or 'Turned off' })
+			elseif options.Held and keybind.Mode == 'Toggle' then
+				setHeld(not keybind.IsHeld)
 			end
 
 			if options.Pressed then
@@ -2971,6 +2988,11 @@ function groupClass:AddKeybind(options)
 			end
 		end,
 		Released = function()
+			if not options.Held or keybind.Mode == 'Hold' then
+				setHeld(false)
+			end
+		end,
+		Drop = function()
 			setHeld(false)
 		end,
 		settle = function()
@@ -2978,6 +3000,8 @@ function groupClass:AddKeybind(options)
 				self:SetValue(keybind.IsHeld)
 			elseif isToggle and keybind.Mode == 'Always' then
 				self:SetValue(true)
+			elseif options.Held and keybind.Mode == 'Always' then
+				setHeld(true)
 			end
 		end,
 	}
@@ -3079,6 +3103,21 @@ function groupClass:AddSlider(options)
 
 	button:SetAttribute('Cursor', 'Resize')
 
+	local window, moves = self.window, {}
+
+	local function place(object, properties)
+		if moves[object] then
+			moves[object]:Cancel()
+			moves[object] = nil
+		end
+
+		if window.dragInput or not window.Open then
+			setProperties(object, properties)
+		else
+			moves[object] = tween(object, properties)
+		end
+	end
+
 	local slider = self:AddFlag({
 		Type = 'number',
 		Clean = function(value)
@@ -3092,8 +3131,8 @@ function groupClass:AddSlider(options)
 
 			local alpha = (value - min) / (max - min)
 
-			tween(fill, { Size = UDim2.fromScale(alpha, 1) })
-			tween(knob, { Position = UDim2.new(alpha, SLIDER_KNOB * (0.5 - alpha), 0.5, 0) })
+			place(fill, { Size = UDim2.fromScale(alpha, 1) })
+			place(knob, { Position = UDim2.new(alpha, SLIDER_KNOB * (0.5 - alpha), 0.5, 0) })
 		end,
 	}, options)
 
